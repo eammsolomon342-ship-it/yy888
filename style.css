@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Microswab Welcome</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/supabase.min.js"></script>
+</head>
+<body>
+  <div class="app-container">
+    <header>
+      <h1 id="header-title">Welcome to Microswab 🎉🎉</h1>
+    </header>
+    <div class="container" id="main-container">
+      <!-- Buttons will be rendered by auth.js -->
+    </div>
+    <footer>Microswab: the future of learning skills and earning</footer>
+  </div>
+
+  <script src="auth.js"></script>
+</body>
+</html>

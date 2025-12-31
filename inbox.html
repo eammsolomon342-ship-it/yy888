@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Microswab — Inbox</title>
+<link href="https://fonts.googleapis.com/icon?family=Material+Icons|Material+Icons+Outlined" rel="stylesheet">
+<style>
+  :root{--bg:#000;--card:#0f0f10;--muted:#9aa0a6;--accent:#0095f6;--accent-2:#6a0dad;}
+  body{margin:0;font-family:Inter,system-ui,Segoe UI,Roboto,Arial;background:var(--bg);color:#fff;min-height:100vh;display:flex;flex-direction:column;}
+  .topbar{display:flex;align-items:center;gap:12px;padding:12px;border-bottom:1px solid #111;background:var(--bg);position:sticky;top:0;z-index:10}
+  .title{font-weight:700;font-size:18px}
+  .searchbox{flex:1;display:flex;align-items:center;background:#0b0b0b;border-radius:12px;padding:8px 10px;gap:8px}
+  .searchbox input{flex:1;background:transparent;border:0;color:#ddd;outline:none;font-size:14px}
+  .content{flex:1;overflow:auto;padding:12px}
+  .section-title{color:var(--muted);font-size:12px;margin:12px 6px 6px}
+  .conv-list{display:flex;flex-direction:column;gap:10px}
+  .conv{display:flex;align-items:center;gap:10px;padding:10px;background:var(--card);border-radius:12px;cursor:pointer}
+  .conv:hover{transform:translateY(-2px)}
+  .avatar{width:48px;height:48px;border-radius:50%;object-fit:cover;border:2px solid var(--accent-2)}
+  .conv-body{flex:1;min-width:0}
+  .name{font-weight:700;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .sub{color:var(--muted);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .meta{font-size:12px;color:var(--muted);margin-left:8px}
+  .empty{padding:30px;text-align:center;color:var(--muted)}
+  .start-chat{display:flex;gap:10px;align-items:center;padding:10px;background:#0b0b0b;border-radius:12px}
+  .user-search-results{margin-top:10px;display:flex;flex-direction:column;gap:8px}
+  .user-row{display:flex;align-items:center;gap:10px;padding:8px;border-radius:10px;cursor:pointer}
+  .user-row:hover{background:#0a0a0a}
+  .small-avatar{width:40px;height:40px;border-radius:50%;object-fit:cover;border:1px solid #222}
+  .footer{padding:12px;border-top:1px solid #111;background:var(--bg);display:flex;gap:12px}
+  .btn{background:var(--accent-2);color:#fff;padding:10px;border-radius:10px;border:0;flex:1;font-weight:700}
+  .outline{background:transparent;border:1px solid #222;padding:10px;border-radius:10px;flex:1;color:var(--muted)}
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="title">Messages</div>
+  <div class="searchbox">
+    <span class="material-icons-outlined" style="color:var(--muted)">search</span>
+    <input id="userSearch" placeholder="Search users by email or name" />
+  </div>
+</div>
+
+<div class="content">
+  <div class="section-title">Conversations</div>
+  <div id="conversations" class="conv-list"></div>
+
+  <div class="section-title">Start a new chat</div>
+  <div class="start-chat">
+    <input id="searchInput" placeholder="Type email or username to find user..." style="flex:1;background:transparent;border:0;color:#ddd;outline:none;padding:6px">
+    <button id="searchBtn" class="outline">Search</button>
+  </div>
+  <div id="searchResults" class="user-search-results"></div>
+
+  <div id="empty" class="empty" style="display:none">No conversations yet. Start a new chat.</div>
+</div>
+
+<div class="footer">
+  <button id="goHome" class="outline">Home</button>
+  <button id="newChat" class="btn">New Chat</button>
+</div>
+
+<script type="module">
+/* ========== FIREBASE INIT ========== */
+/* Use the firebaseConfig you provided earlier. Replace if needed. */
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
+import { getFirestore, collection, query, where, onSnapshot, getDocs, addDoc, setDoc, doc, orderBy, limit } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyBdF5IFp9MblVQ2GUvE2NC8TsgTpVuT7dM",
+  authDomain: "vs-code-d4d6b.firebaseapp.com",
+  projectId: "vs-code-d4d6b",
+  storageBucket: "vs-code-d4d6b.appspot.com",
+  messagingSenderId: "1012283563694",
+  appId: "1:1012283563694:web:f25cfd82e9f762f617d73f"
+};
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
+
+/* ===== helpers ===== */
+const conversationsEl = document.getElementById('conversations');
+const emptyEl = document.getElementById('empty');
+const searchResultsEl = document.getElementById('searchResults');
+const searchBtn = document.getElementById('searchBtn');
+const searchInput = document.getElementById('searchInput');
+const goHome = document.getElementById('goHome');
+
+goHome.addEventListener('click', ()=> location.href='homepage.html');
+
+/* ===== auth & load conversations ===== */
+onAuthStateChanged(auth, async user => {
+  if(!user){
+    // If you have sign-in page, redirect there. Otherwise user is likely signed out.
+    alert('Please sign in first. Redirecting to sign-in...');
+    location.href='signin.html';
+    return;
+  }
+  const uid = user.uid;
+  // listen for conversations where user is a member (simple example)
+  const q = query(collection(db,'conversations'), where('members','array-contains', uid), orderBy('updatedAt','desc'));
+  onSnapshot(q, snap => {
+    conversationsEl.innerHTML = '';
+    if(snap.empty) emptyEl.style.display = 'block'; else emptyEl.style.display='none';
+    snap.forEach(docSnap => {
+      const conv = docSnap.data();
+      const id = docSnap.id;
+      const otherUid = conv.members.find(m => m !== uid) || conv.members[0];
+      // fetch other user's profile (light, using getDocs single call)
+      // We'll fetch user info non-blocking:
+      const placeholderName = conv.displayName || 'Unknown';
+      const last = conv.lastMessage || '';
+      const updatedAt = conv.updatedAt ? new Date(conv.updatedAt.seconds ? conv.updatedAt.seconds*1000 : conv.updatedAt).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}) : '';
+      const el = document.createElement('div');
+      el.className='conv';
+      el.innerHTML = `
+        <img class="avatar" src="${conv.otherPhotoURL||'default-avatar.jpg'}" />
+        <div class="conv-body">
+          <div class="name">${placeholderName}</div>
+          <div class="sub">${last}</div>
+        </div>
+        <div class="meta">${updatedAt}</div>
+      `;
+      el.addEventListener('click', ()=> location.href = 'chat.html?cid=' + id);
+      conversationsEl.appendChild(el);
+    });
+  });
+});
+
+/* ===== user search & new conversation ===== */
+async function findUsers(term){
+  if(!term) return [];
+  const usersRef = collection(db,'users');
+  // try to search by email or displayName (simple equality / startsWith not supported in Firestore client)
+  // We'll load small set and filter client-side (for demo). In production, use indexed fields / functions.
+  const snapshot = await getDocs(usersRef);
+  const res = [];
+  snapshot.forEach(snap=> {
+    const d = snap.data();
+    const uid = snap.id;
+    const name = (d.displayName||'').toLowerCase();
+    const email = (d.email||'').toLowerCase();
+    if(name.includes(term.toLowerCase()) || email.includes(term.toLowerCase())){
+      res.push({ uid, displayName: d.displayName||d.email||'User', photoURL: d.photoURL||'default-avatar.jpg' });
+    }
+  });
+  return res;
+}
+
+searchBtn.addEventListener('click', async ()=>{
+  const term = searchInput.value.trim();
+  if(!term) return;
+  searchResultsEl.innerHTML = '<div style="color:var(--muted)">Searching…</div>';
+  const users = await findUsers(term);
+  if(users.length===0){ searchResultsEl.innerHTML = '<div style="color:var(--muted)">No users found</div>'; return; }
+  searchResultsEl.innerHTML = '';
+  users.forEach(u=>{
+    const row = document.createElement('div');
+    row.className='user-row';
+    row.innerHTML = `<img class="small-avatar" src="${u.photoURL}" /><div style="flex:1"><div style="font-weight:700">${u.displayName}</div><div style="color:var(--muted);font-size:13px">${u.uid}</div></div><button class="btn" style="background:var(--accent);color:#fff;padding:8px;border-radius:8px;border:0">Chat</button>`;
+    row.querySelector('button').addEventListener('click', async ()=>{
+      // create or find conversation with current user and u.uid
+      const current = auth.currentUser;
+      if(!current) return alert('Not signed in');
+      const members = [current.uid, u.uid].sort();
+      // create conversation doc (simple creation - you might want to check for existing convs)
+      const convRef = await addDoc(collection(db,'conversations'), {
+        members,
+        lastMessage: '',
+        updatedAt: new Date(),
+        displayName: u.displayName,
+        otherPhotoURL: u.photoURL
+      });
+      location.href = 'chat.html?cid=' + convRef.id;
+    });
+    searchResultsEl.appendChild(row);
+  });
+});
+</script>
+</body>
+</html>
